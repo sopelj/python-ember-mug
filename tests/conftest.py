@@ -53,6 +53,7 @@ class TestManufacturerData(bytes, Enum):
     MUG_2_STEEL = b"\xc5"
     MUG_2_COPPER = b"\0xC3"
     TUMBLER = b"\x01\t\x03\x0e"
+    MUG_3 = b"\x01\x01\x05\x02"  # Captured from a real Ember Mug 3 (10oz)
     RED_TRAVEL_MUG = b"\x0b"
 
 
@@ -88,6 +89,11 @@ TEST_MUG_COPPER_TESTING_ADVERTISEMENT = build_advertisement_data(
     ble_sig=TESTING_BLE_SIG,
 )
 TEST_TUMBLER_ADVERTISEMENT = build_advertisement_data(TestManufacturerData.TUMBLER)
+TEST_MUG_3_ADVERTISEMENT = build_advertisement_data(
+    TestManufacturerData.MUG_3,
+    service_uuids=[MugCharacteristic.TRAVEL_MUG_SERVICE_OTHER],
+    name="Ember Mug 3",
+)
 TEST_TRAVEL_MUG_ADVERTISEMENT = build_advertisement_data(
     TestManufacturerData.RED_TRAVEL_MUG,
     [MugCharacteristic.TRAVEL_MUG_SERVICE],

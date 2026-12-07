@@ -14,6 +14,8 @@ UUID_TEMPLATE = "fc54{:0>4x}-236c-4c94-8fa9-944a3e5353fa"
 
 # Registered SIG for BLE Manufacturer Data
 EMBER_BLE_SIG = 0x03C1
+# Generation byte advertised by the Ember Mug 3
+MUG_3_GENERATION = 5
 TESTING_BLE_SIG = 0xFFFF
 DEFAULT_NAME = "Ember Device"
 
@@ -35,6 +37,8 @@ class DeviceModel(StrEnum):
     MUG_1_14_OZ = "CM17P"
     MUG_2_10_OZ = "CM19/CM21M"
     MUG_2_14_OZ = "CM19P/CM21L"
+    MUG_3_10_OZ = "CM2510"
+    MUG_3_14_OZ = "CM2514"
     TRAVEL_MUG_12_OZ = "TM19"
     TUMBLER_16_OZ = "CM21XL"
     UNKNOWN_DEVICE = "Unknown"
@@ -46,6 +50,8 @@ DEVICE_MODEL_NAMES: dict[DeviceModel, str] = {
     DeviceModel.MUG_1_14_OZ: "Ember Mug (14oz)",
     DeviceModel.MUG_2_10_OZ: "Ember Mug 2 (10oz)",
     DeviceModel.MUG_2_14_OZ: "Ember Mug 2 (14oz)",
+    DeviceModel.MUG_3_10_OZ: "Ember Mug 3 (10oz)",
+    DeviceModel.MUG_3_14_OZ: "Ember Mug 3 (14oz)",
     DeviceModel.TRAVEL_MUG_12_OZ: "Ember Travel Mug",
     DeviceModel.TUMBLER_16_OZ: "Ember Tumbler",
 }
