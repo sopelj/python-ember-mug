@@ -157,11 +157,11 @@ class ModelInfo(BaseModelInfo):
         """Determine capacity in mL based on model number."""
         if self.model == DeviceModel.CUP_6_OZ:
             return 178  # ml - 6oz
-        if self.model in (DeviceModel.MUG_1_10_OZ, DeviceModel.MUG_2_10_OZ):
+        if self.model in (DeviceModel.MUG_1_10_OZ, DeviceModel.MUG_2_10_OZ, DeviceModel.MUG_3_10_OZ):
             return 295  # ml - 10oz
         if self.model == DeviceModel.TRAVEL_MUG_12_OZ:
             return 355  # ml - 12oz
-        if self.model in (DeviceModel.MUG_1_14_OZ, DeviceModel.MUG_2_14_OZ):
+        if self.model in (DeviceModel.MUG_1_14_OZ, DeviceModel.MUG_2_14_OZ, DeviceModel.MUG_3_14_OZ):
             return 414  # ml - 14oz
         if self.model == DeviceModel.TUMBLER_16_OZ:
             return 473  # ml - 16oz
@@ -190,6 +190,9 @@ class ModelInfo(BaseModelInfo):
         elif self.model in unknown or self.device_type == DeviceType.TRAVEL_MUG:
             # Tge Travel Mug does not have an LED colour, but has a volume attribute
             attributes = (attributes - {"led_colour"}) | {"volume_level"}
+        if self.model in (DeviceModel.MUG_3_10_OZ, DeviceModel.MUG_3_14_OZ):
+            # The Mug 3 has no name characteristic (fc540001)
+            attributes -= {"name"}
         if self.model != DeviceModel.TRAVEL_MUG_12_OZ:
             # Only Travel mug has this attribute?
             attributes -= {"battery_voltage"}
@@ -206,9 +209,11 @@ class MugMeta(AsDict):
     @classmethod
     def from_bytes(cls, data: bytes) -> MugMeta:
         """Initialise from raw bytes."""
+        # Mug 2: [6-byte id][separator][serial]. Mug 3: [6-byte id][serial], no separator.
+        serial_start = 7 if len(data) > 6 and not data[6:7].isalnum() else 6
         return cls(
             mug_id=decode_byte_string(data[:6]),
-            serial_number=data[7:].decode(),
+            serial_number=data[serial_start:].decode(),
         )
 
     def __str__(self) -> str:

@@ -27,6 +27,7 @@ from ember_mug.utils import (
     temp_from_bytes,
 )
 from tests.conftest import (
+    TEST_MUG_3_ADVERTISEMENT,
     TEST_MUG_ADVERTISEMENT,
     TEST_MUG_COPPER_ADVERTISEMENT,
     TEST_MUG_COPPER_TESTING_ADVERTISEMENT,
@@ -148,6 +149,12 @@ def test_guess_model_from_name(
         (1, 2, DeviceModel.MUG_2_10_OZ),
         (2, 1, DeviceModel.MUG_1_14_OZ),
         (2, 3, DeviceModel.MUG_2_14_OZ),
+        (1, 5, DeviceModel.MUG_3_10_OZ),
+        (2, 5, DeviceModel.MUG_3_14_OZ),
+        # Only generation 5 is the Mug 3; neighbouring generations keep the Mug 2 mapping
+        (1, 4, DeviceModel.MUG_2_10_OZ),
+        (1, 6, DeviceModel.MUG_2_10_OZ),
+        (120, 5, DeviceModel.MUG_2_14_OZ),
         (3, 0, DeviceModel.TRAVEL_MUG_12_OZ),
         (8, 0, DeviceModel.CUP_6_OZ),
         (9, 0, DeviceModel.TUMBLER_16_OZ),
@@ -170,6 +177,7 @@ def test_get_model_from_id_and_gen(
         (TEST_MUG_COPPER_ADVERTISEMENT, DeviceModel.MUG_2_14_OZ, DeviceColour.COPPER),
         (TEST_MUG_COPPER_TESTING_ADVERTISEMENT, DeviceModel.MUG_2_14_OZ, DeviceColour.COPPER),
         (TEST_TUMBLER_ADVERTISEMENT, DeviceModel.TUMBLER_16_OZ, DeviceColour.BLACK),
+        (TEST_MUG_3_ADVERTISEMENT, DeviceModel.MUG_3_10_OZ, DeviceColour.WHITE),
         (TEST_TRAVEL_MUG_ADVERTISEMENT, DeviceModel.TRAVEL_MUG_12_OZ, DeviceColour.RED),
     ],
 )

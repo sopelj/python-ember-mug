@@ -11,7 +11,14 @@ from typing import TYPE_CHECKING, Any
 
 from bleak.exc import BleakError
 
-from ember_mug.consts import EMBER_BLE_SIG, TESTING_BLE_SIG, TRAVEL_MUG_SERVICE_UUIDS, DeviceColour, DeviceModel
+from ember_mug.consts import (
+    EMBER_BLE_SIG,
+    MUG_3_GENERATION,
+    TESTING_BLE_SIG,
+    TRAVEL_MUG_SERVICE_UUIDS,
+    DeviceColour,
+    DeviceModel,
+)
 
 if TYPE_CHECKING:
     from bleak import BleakClient
@@ -133,8 +140,14 @@ def get_model_from_single_int_and_services(  # noqa PLR0911
     return None
 
 
-def get_model_from_id_and_gen(model_id: int, generation: int) -> DeviceModel | None:
+def get_model_from_id_and_gen(model_id: int, generation: int) -> DeviceModel | None:  # noqa: PLR0911
     """Extract model from identifier in advertiser data."""
+    # Mug 3 (2025) advertises generation 5 with the same model ids (1/2) as the Mug 1/2.
+    # Matched exactly so unknown future generations keep the previous behaviour.
+    if model_id == 1 and generation == MUG_3_GENERATION:
+        return DeviceModel.MUG_3_10_OZ
+    if model_id == 2 and generation == MUG_3_GENERATION:
+        return DeviceModel.MUG_3_14_OZ
     if model_id == 1:
         return DeviceModel.MUG_1_10_OZ if generation < 2 else DeviceModel.MUG_2_10_OZ
     if model_id in (2, 120):
