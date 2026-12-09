@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.0] - 2026-12-08
+
+## Added
+* Added support for 3rd generation mugs (Thanks [kfiducia](https://github.com/kfiducia))
+
 ## [1.5.2] - 2026-11-22
 
 ## Fixed
