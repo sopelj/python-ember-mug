@@ -16,10 +16,7 @@ classifiers = [
     'Programming Language :: Python :: 3.13',
     'Programming Language :: Python :: 3.14',
 ]
-dependencies = [
-    "bleak-retry-connector>=4.6.0",
-    "bleak>=3.0.2",
-]
+dependencies = ["bleak-retry-connector>=4.6.0", "bleak>=3.0.2"]
 
 [project.optional-dependencies]
 test = ["pytest>=7.2.1", "pytest-cov", "pytest-asyncio"]
@@ -60,12 +57,12 @@ exclude = ["/docs", "/tests"]
 
 [tool.hatch.build.targets.sdist]
 packages = ["ember_mug"]
-include = ["ember_mug/py.typed"]
+include = ["ember_mug/py.typed", "ember_mug/Info.plist"]
 exclude = [".gitignore"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["ember_mug"]
-include = ["ember_mug/py.typed"]
+include = ["ember_mug/py.typed", "ember_mug/Info.plist"]
 exclude = [".gitignore"]
 
 [tool.hatch.envs.default]
