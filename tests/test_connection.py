@@ -592,6 +592,40 @@ async def test_mug_update_queued_attributes(ember_mug: MockMug) -> None:
             mock_update_info.assert_called_once_with(name="name")
 
 
+async def test_mug_update_queued_attributes_partial_failure(ember_mug: MockMug) -> None:
+    callback = Mock()
+    ember_mug.register_callback(callback)
+    ember_mug._queued_updates = {"battery", "liquid_level"}
+
+    with patch.multiple(
+        ember_mug,
+        _ensure_connection=AsyncMock(),
+        get_battery=AsyncMock(side_effect=BleakError),
+        get_liquid_level=AsyncMock(return_value=30),
+    ):
+        changes = await ember_mug.update_queued_attributes()
+
+    assert [change.attr for change in changes] == ["liquid_level"]
+    assert ember_mug.data.liquid_level == 30
+    assert ember_mug.data.battery is None
+    callback.assert_called_once_with(ember_mug.data)
+
+
+async def test_mug_update_queued_attributes_all_fail(ember_mug: MockMug) -> None:
+    ember_mug._queued_updates = {"battery", "liquid_level"}
+
+    with (
+        patch.multiple(
+            ember_mug,
+            _ensure_connection=AsyncMock(),
+            get_battery=AsyncMock(side_effect=BleakError),
+            get_liquid_level=AsyncMock(side_effect=BleakError),
+        ),
+        pytest.raises(BleakError),
+    ):
+        await ember_mug.update_queued_attributes()
+
+
 def test_mug_notify_callback(ember_mug: MockMug) -> None:
     gatt_char = AsyncMock()
     ember_mug._notify_callback(gatt_char, bytearray(b"\x01"))

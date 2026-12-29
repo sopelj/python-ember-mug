@@ -478,11 +478,7 @@ class EmberMug:
             return []
         queued_updates = set(self._queued_updates)
         self._queued_updates.clear()
-        await self._ensure_connection()
-        changes = self.data.update_info(**{attr: await getattr(self, f"get_{attr}")() for attr in queued_updates})
-        if changes:
-            self._fire_callbacks()
-        return changes
+        return await self._update_multiple(queued_updates)
 
     def _notify_callback(self, characteristic: BleakGATTCharacteristic, data: bytearray) -> None:
         """Push events from the mug to indicate changes."""
