@@ -36,7 +36,6 @@ from .utils import (
     decode_byte_string,
     decode_date_time,
     discover_services,
-    encode_byte_string,
     encode_date_time,
     generate_udsk,
     get_model_info_from_advertiser_data,
@@ -185,37 +184,19 @@ class EmberMug:
             await self._prepare_session()
             await self.subscribe()
 
-    async def _read_without_lock(self, characteristic: MugCharacteristic) -> bytearray:
-        """Read a characteristic during connection setup without re-entering locks."""
-        data = await self._client.read_gatt_char(characteristic.uuid)
-        logger.debug("Read attribute '%s' with value '%s'", characteristic, data)
-        return data
-
-    async def _write_without_lock(
-        self,
-        characteristic: MugCharacteristic,
-        data: bytes | bytearray,
-        *,
-        response: bool | None = None,
-    ) -> None:
-        """Write a characteristic during connection setup without re-entering locks."""
-        kwargs = {} if response is None else {"response": response}
-        await self._client.write_gatt_char(characteristic.uuid, bytearray(data), **kwargs)
-        logger.debug("Wrote '%s' to attribute '%s'", data, characteristic)
-
-    async def _prepare_session(self) -> bool:
+    async def _prepare_session(self) -> bool:  # noqa: PLR0911
         """Prepare the official Ember DSK/UDSK session when possible."""
         self._session_prepared = False
         paired = False
         try:
-            dsk = await self._read_without_lock(MugCharacteristic.DSK)
+            dsk = await self._client.read_gatt_char(MugCharacteristic.DSK.uuid)
         except BleakError as error:
             logger.debug("Unable to read DSK before pairing: %s", error)
             if not await self._pair_for_session():
                 return False
             paired = True
             try:
-                dsk = await self._read_without_lock(MugCharacteristic.DSK)
+                dsk = await self._client.read_gatt_char(MugCharacteristic.DSK.uuid)
             except BleakError as retry_error:
                 logger.debug("Unable to read DSK after pairing: %s", retry_error)
                 return False
@@ -229,15 +210,15 @@ class EmberMug:
             return False
 
         try:
-            await self._write_without_lock(MugCharacteristic.UDSK, udsk, response=True)
-            readback = await self._read_without_lock(MugCharacteristic.UDSK)
+            await self._client.write_gatt_char(MugCharacteristic.UDSK.uuid, bytearray(udsk), response=True)
+            readback = await self._client.read_gatt_char(MugCharacteristic.UDSK.uuid)
         except BleakError as error:
             logger.debug("Unable to write or read UDSK: %s", error)
             if paired or not await self._pair_for_session():
                 return False
             try:
-                await self._write_without_lock(MugCharacteristic.UDSK, udsk, response=True)
-                readback = await self._read_without_lock(MugCharacteristic.UDSK)
+                await self._client.write_gatt_char(MugCharacteristic.UDSK.uuid, bytearray(udsk), response=True)
+                readback = await self._client.read_gatt_char(MugCharacteristic.UDSK.uuid)
             except BleakError as retry_error:
                 logger.debug("Unable to write or read UDSK after pairing: %s", retry_error)
                 return False
@@ -460,13 +441,8 @@ class EmberMug:
             logger.debug("Unable to read UDSK: %s", e)
         return None
 
-    async def set_udsk(self, udsk: str) -> None:
+    async def set_udsk(self, udsk: bytes | bytearray) -> None:
         """Attempt to write udsk."""
-        await self._write(MugCharacteristic.UDSK, bytearray(encode_byte_string(udsk)))
-        self.data.udsk = udsk
-
-    async def set_udsk_raw(self, udsk: bytes | bytearray) -> None:
-        """Write a raw UDSK value."""
         await self._write(MugCharacteristic.UDSK, bytearray(udsk))
         self.data.udsk = decode_byte_string(udsk)
 

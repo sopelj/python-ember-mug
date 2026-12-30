@@ -515,19 +515,7 @@ async def test_set_mug_udsk(ember_mug: MockMug) -> None:
     mock_ensure_connection = AsyncMock()
     ember_mug._client.write_gatt_char = AsyncMock()
     with patch.object(ember_mug, "_ensure_connection", mock_ensure_connection):
-        await ember_mug.set_udsk("abcd12345")
-        mock_ensure_connection.assert_called_once()
-        ember_mug._client.write_gatt_char.assert_called_once_with(
-            MugCharacteristic.UDSK.uuid,
-            bytearray(b"YWJjZDEyMzQ1"),
-        )
-
-
-async def test_set_mug_udsk_raw(ember_mug: MockMug) -> None:
-    mock_ensure_connection = AsyncMock()
-    ember_mug._client.write_gatt_char = AsyncMock()
-    with patch.object(ember_mug, "_ensure_connection", mock_ensure_connection):
-        await ember_mug.set_udsk_raw(EXPECTED_TEST_UDSK)
+        await ember_mug.set_udsk(EXPECTED_TEST_UDSK)
         mock_ensure_connection.assert_called_once()
         ember_mug._client.write_gatt_char.assert_called_once_with(
             MugCharacteristic.UDSK.uuid,
