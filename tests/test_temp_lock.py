@@ -50,10 +50,15 @@ class FakeRegisters:
 
 
 @pytest.fixture
-def travel_mug(ember_mug: EmberMug) -> EmberMug:
+def registers() -> FakeRegisters:
+    return FakeRegisters()
+
+
+@pytest.fixture
+def travel_mug(ember_mug: EmberMug, registers: FakeRegisters) -> EmberMug:
     ember_mug.data.model_info = ModelInfo(DeviceModel.TRAVEL_MUG_12_OZ)
     ember_mug.data.firmware = TRAVEL_MUG_2_FIRMWARE
-    ember_mug._client = FakeRegisters()
+    ember_mug._client = registers  # type: ignore[assignment]
     return ember_mug
 
 
@@ -77,10 +82,10 @@ def test_supports_temp_lock(model: DeviceModel, hardware: int, version: int, exp
 
 
 @pytest.mark.parametrize(("value", "expected"), [(b"\x00", False), (b"\x01", True), (b"\x01\x00", True)])
-async def test_get_temp_lock(travel_mug: EmberMug, value: bytes, expected: bool) -> None:
-    travel_mug._client.values[0x1A] = value
+async def test_get_temp_lock(travel_mug: EmberMug, registers: FakeRegisters, value: bytes, expected: bool) -> None:
+    registers.values[0x1A] = value
     assert await travel_mug.get_temp_lock() is expected
-    assert travel_mug._client.writes == []
+    assert registers.writes == []
 
 
 async def test_get_temp_lock_fetches_firmware(travel_mug: EmberMug) -> None:
@@ -90,51 +95,55 @@ async def test_get_temp_lock_fetches_firmware(travel_mug: EmberMug) -> None:
 
 
 @pytest.mark.parametrize("locked", [True, False])
-async def test_set_temp_lock(travel_mug: EmberMug, locked: bool) -> None:
-    travel_mug._client.values[0x1A] = bytes([not locked])
+async def test_set_temp_lock(travel_mug: EmberMug, registers: FakeRegisters, locked: bool) -> None:
+    registers.values[0x1A] = bytes([not locked])
     assert await travel_mug.set_temp_lock(locked) is locked
     assert travel_mug.data.temp_lock is locked
-    assert travel_mug._client.applied[0x1A] == bytes([locked])
-    assert travel_mug._client.writes == [(0x1A, bytes([locked]))]
+    assert registers.applied[0x1A] == bytes([locked])
+    assert registers.writes == [(0x1A, bytes([locked]))]
 
 
-async def test_set_temp_lock_reports_actual_state(travel_mug: EmberMug) -> None:
-    travel_mug._client.ignore_data_writes = True
+async def test_set_temp_lock_reports_actual_state(travel_mug: EmberMug, registers: FakeRegisters) -> None:
+    registers.ignore_data_writes = True
     assert await travel_mug.set_temp_lock(True) is False
     assert travel_mug.data.temp_lock is False
 
 
 @pytest.mark.parametrize("value", [b"", b"\x02", b"\x01\x01"])
-async def test_unexpected_value_is_never_overwritten(travel_mug: EmberMug, value: bytes) -> None:
-    travel_mug._client.values[0x1A] = value
+async def test_unexpected_value_is_never_overwritten(
+    travel_mug: EmberMug,
+    registers: FakeRegisters,
+    value: bytes,
+) -> None:
+    registers.values[0x1A] = value
     with pytest.raises(ValueError, match="Unexpected temperature lock value"):
         await travel_mug.get_temp_lock()
     with pytest.raises(ValueError, match="Unexpected temperature lock value"):
         await travel_mug.set_temp_lock(True)
-    assert travel_mug._client.writes == []
+    assert registers.writes == []
 
 
 @pytest.mark.parametrize(("firmware", "expected"), [(TRAVEL_MUG_2_FIRMWARE, None), (None, 1)])
 async def test_battery_voltage_is_not_the_lock(
     travel_mug: EmberMug,
+    registers: FakeRegisters,
     firmware: MugFirmwareInfo | None,
     expected: int | None,
 ) -> None:
     """They share a characteristic, so do not update battery_voltage on mugs with the lock."""
     travel_mug.data.firmware = firmware
-    travel_mug._client.selected = 0x1A
-    travel_mug._client.values[0x1A] = b"\x01"
+    registers.selected = 0x1A
+    registers.values[0x1A] = b"\x01"
     travel_mug._queued_updates = {"battery_voltage"}
     await travel_mug.update_queued_attributes()
     assert travel_mug.data.battery_voltage == expected
 
 
-async def test_temp_lock_not_supported(ember_mug: EmberMug) -> None:
-    client = FakeRegisters()
-    ember_mug._client = client
+async def test_temp_lock_not_supported(ember_mug: EmberMug, registers: FakeRegisters) -> None:
+    ember_mug._client = registers  # type: ignore[assignment]
     with pytest.raises(NotImplementedError, match="does not have a temperature lock"):
         await ember_mug.get_temp_lock()
     with pytest.raises(NotImplementedError, match="does not have a temperature lock"):
         await ember_mug.set_temp_lock(True)
-    assert client.writes == []
-    assert client.selected == 0
+    assert registers.writes == []
+    assert registers.selected == 0
