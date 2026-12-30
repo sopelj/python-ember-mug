@@ -51,8 +51,11 @@ Attributes by device:
 | Temperature Unit    | R/W | R/W | R/W     | R/W        | Internal temperature unit for the app (C/F)   |
 | Liquid Level        | R   | R   | R       | R          | Approximate level of the liquid in the device |
 | Volume level        | N/A | N/A | N/A     | R/W        | Volume of the button press beep               |
+| Temperature Lock    | N/A | N/A | N/A     | R/W*       | Lock target temperature controls on the mug   |
 | Battery Percent     | R   | R   | R       | R          | Current battery level                         |
 | On Charger          | R   | R   | R       | R          | Device is on it's charger                     |
+
+\* Travel Mug 2 only, using `get_temp_lock()` and `set_temp_lock()` in Python. It is not included in `update_all()`.
 
 > **Note**
 > Writing may only work if the devices has been set up in the app previously

@@ -111,6 +111,7 @@ def test_mug_dict(mug_data: MugData) -> None:
         "name": "",
         "target_temp": 0.0,
         "target_temp_display": "0.00°C",
+        "temp_lock": None,
         "temperature_unit": TemperatureUnit.CELSIUS,
         "udsk": "",
         "volume_level": VolumeLevel.HIGH,

@@ -246,6 +246,18 @@ class MugData:
     volume_level: VolumeLevel | None = None
     date_time_zone: datetime | None = None
     battery_voltage: int | None = None
+    temp_lock: bool | None = None
+
+    @property
+    def supports_temp_lock(self) -> bool:
+        """
+        Check if the device has the temperature lock (Travel Mug 2 with recent firmware).
+
+        These are the hardware and firmware versions the official app checks for.
+        """
+        if self.model_info.device_type != DeviceType.TRAVEL_MUG or self.firmware is None:
+            return False
+        return self.firmware.hardware == 7 or (self.firmware.hardware == 6 and self.firmware.version >= 369)
 
     @property
     def user_unit(self) -> TemperatureUnit | None:
