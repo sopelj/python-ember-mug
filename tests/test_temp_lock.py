@@ -24,13 +24,15 @@ class FakeRegisters:
         """Start with the default register selected."""
         self.selected = 0
         self.values = {0x00: b"\x00", 0x1A: lock}
+        self.applied = dict(self.values)
         self.writes: list[tuple[int, bytes]] = []
         self.ignore_data_writes = False
         self.is_connected = True
 
     async def write_gatt_char(self, uuid: object, data: bytearray, response: bool | None = None) -> None:
-        """Select a register, or write to the selected one."""
+        """Select a register, or write to the selected one. Like a real mug, only apply that on the next select."""
         if uuid == ADDRESS:
+            self.applied = dict(self.values)
             if data[0]:  # A real mug ignores selecting 0x00
                 self.selected = data[0]
             return
@@ -92,6 +94,7 @@ async def test_set_temp_lock(travel_mug: EmberMug, locked: bool) -> None:
     travel_mug._client.values[0x1A] = bytes([not locked])
     assert await travel_mug.set_temp_lock(locked) is locked
     assert travel_mug.data.temp_lock is locked
+    assert travel_mug._client.applied[0x1A] == bytes([locked])
     assert travel_mug._client.writes == [(0x1A, bytes([locked]))]
 
 

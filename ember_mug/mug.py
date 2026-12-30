@@ -426,12 +426,16 @@ class EmberMug:
         self._check_operation_lock()
         async with self._operation_lock:
             await self._ensure_connection()
-            await self._client.write_gatt_char(
-                MugCharacteristic.CONTROL_REGISTER_ADDRESS.uuid,
-                bytearray([ControlRegister.TEMP_LOCK]),
-                response=True,
-            )
+            await self._select_temp_lock()
             yield
+
+    async def _select_temp_lock(self) -> None:
+        """Select the temperature lock register."""
+        await self._client.write_gatt_char(
+            MugCharacteristic.CONTROL_REGISTER_ADDRESS.uuid,
+            bytearray([ControlRegister.TEMP_LOCK]),
+            response=True,
+        )
 
     async def _read_temp_lock(self) -> bool:
         """Read the temperature lock. Its register must be selected."""
@@ -460,6 +464,8 @@ class EmberMug:
                 bytearray([int(locked)]),
                 response=True,
             )
+            # The mug returns the new value right away, but did not apply it until the register was selected again
+            await self._select_temp_lock()
             self.data.temp_lock = await self._read_temp_lock()
         return self.data.temp_lock
 
