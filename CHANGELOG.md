@@ -1,10 +1,11 @@
 # Changelog
 
-## [1.6.0] - 2026-12-08
+## [1.6.0] - 2026-12-30
 
 ## Added
 * Added support for 3rd generation mugs (Thanks [kfiducia](https://github.com/kfiducia))
-* Added `Info.plist` file to hopefully allow for macOS support [#62](https://github.com/sopelj/python-ember-mug/issues/62)
+* Added UDSK that mimics official MAC-derived UDSK generation (Thanks [moritonal](https://github.com/moritonal))
+* Added `Info.plist` file for macOS support in near future [#62](https://github.com/sopelj/python-ember-mug/issues/62)
 
 ## Fixed
 * Keep successful reads when only some queued attributes fail to update
