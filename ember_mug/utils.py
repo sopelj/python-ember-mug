@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import hashlib
 import logging
 import re
 from datetime import UTC, datetime, timedelta, timezone
@@ -28,6 +29,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+MAC_REGEX = re.compile(r"^(?:[0-9a-f]{12}|[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5})$", re.IGNORECASE)
+
 
 def decode_byte_string(data: bytes | bytearray) -> str:
     """Convert bytes to text as Ember expects."""
@@ -43,6 +46,42 @@ def decode_byte_string(data: bytes | bytearray) -> str:
 def encode_byte_string(data: str) -> bytes:
     """Encode string from Ember Mug."""
     return re.sub(b"[\r\n]", b"", base64.encodebytes(data.encode()))
+
+
+def mac_to_bytes(mac: str | bytes) -> bytes:
+    """Convert a BLE MAC address to six raw bytes."""
+    if isinstance(mac, bytes):
+        if len(mac) != 6:
+            msg = "MAC address bytes must be exactly 6 bytes"
+            raise ValueError(msg)
+        return mac
+
+    if not (match := MAC_REGEX.fullmatch(mac)):
+        msg = f"Expected a six-byte BLE MAC address, got {mac!r}"
+        raise ValueError(msg)
+    return bytes.fromhex(re.sub(r"[:-]", "", match.group(0)))
+
+
+def generate_udsk(mac: str | bytes) -> bytes:
+    """Generate the Ember app UDSK from a six-byte BLE MAC address."""
+    mac_bytes = mac_to_bytes(mac)
+    mixed = bytes(
+        [
+            mac_bytes[0],
+            mac_bytes[0] ^ mac_bytes[1],
+            mac_bytes[1] ^ mac_bytes[2],
+            mac_bytes[2] ^ mac_bytes[3],
+            mac_bytes[3] ^ mac_bytes[4],
+            mac_bytes[4] ^ mac_bytes[5],
+            mac_bytes[5],
+        ],
+    )
+    return hashlib.sha256(mixed).digest()[19:32] + mixed
+
+
+def verify_udsk(mac: str | bytes, udsk: bytes | bytearray) -> bool:
+    """Verify a UDSK value matches the BLE MAC-derived Ember UDSK."""
+    return bytes(udsk) == generate_udsk(mac)
 
 
 def bytes_to_little_int(data: bytearray | bytes) -> int:
