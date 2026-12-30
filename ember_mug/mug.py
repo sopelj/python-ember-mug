@@ -21,6 +21,7 @@ from .consts import (
     MIN_MAX_TEMPS,
     MUG_NAME_REGEX,
     PUSH_EVENT_BATTERY_IDS,
+    ControlRegister,
     LiquidState,
     MugCharacteristic,
     PushEvent,
@@ -409,6 +410,65 @@ class EmberMug:
         await self._write(MugCharacteristic.VOLUME, bytearray([volume_level.state]))
         self.data.volume_level = volume_level
 
+    @contextlib.asynccontextmanager
+    async def _temp_lock_register(self) -> AsyncGenerator[None]:
+        """
+        Select the temperature lock register, and keep others from using the mug until done.
+
+        It stays selected afterwards, since the mug ignores selecting 0x00 again.
+        """
+        await self._ensure_connection()
+        if self.data.firmware is None:
+            self.data.firmware = await self.get_firmware()
+        if not self.data.supports_temp_lock:
+            raise NotImplementedError("This device does not have a temperature lock")
+
+        self._check_operation_lock()
+        async with self._operation_lock:
+            await self._ensure_connection()
+            await self._select_temp_lock()
+            yield
+
+    async def _select_temp_lock(self) -> None:
+        """Select the temperature lock register."""
+        await self._client.write_gatt_char(
+            MugCharacteristic.CONTROL_REGISTER_ADDRESS.uuid,
+            bytearray([ControlRegister.TEMP_LOCK]),
+            response=True,
+        )
+
+    async def _read_temp_lock(self) -> bool:
+        """Read the temperature lock. Its register must be selected."""
+        value = bytes(await self._client.read_gatt_char(MugCharacteristic.CONTROL_REGISTER_DATA.uuid))
+        logger.debug("Read temperature lock with value '%s'", value)
+        if not value or (state := bytes_to_little_int(value)) not in (0, 1):
+            raise ValueError(f"Unexpected temperature lock value: '{value.hex()}'")
+        return state == 1
+
+    async def get_temp_lock(self) -> bool:
+        """Get whether the target temperature is locked on the Travel Mug 2."""
+        async with self._temp_lock_register():
+            return await self._read_temp_lock()
+
+    async def set_temp_lock(self, locked: bool) -> bool:
+        """
+        Lock or unlock the target temperature on the Travel Mug 2, and return the state the mug reports afterwards.
+
+        When locked, the controls on the mug do not change the target temperature, but set_target_temp still does.
+        """
+        async with self._temp_lock_register():
+            # Raises an error before writing if this does not look like the lock
+            await self._read_temp_lock()
+            await self._client.write_gatt_char(
+                MugCharacteristic.CONTROL_REGISTER_DATA.uuid,
+                bytearray([int(locked)]),
+                response=True,
+            )
+            # The mug returns the new value right away, but did not apply it until the register was selected again
+            await self._select_temp_lock()
+            self.data.temp_lock = await self._read_temp_lock()
+        return self.data.temp_lock
+
     async def get_liquid_state(self) -> LiquidState:
         """Get liquid state from mug gatt."""
         liquid_state_bytes = await self._read(MugCharacteristic.LIQUID_STATE)
@@ -503,6 +563,9 @@ class EmberMug:
 
     async def _update_multiple(self, attrs: set[str]) -> list[Change]:
         """Update a list of attributes from the mug."""
+        if self.data.supports_temp_lock:
+            # Read from the same characteristic, so it would be the state of the lock once that has been used
+            attrs = attrs - {"battery_voltage"}
         logger.debug("Updating the following attributes: %s", attrs)
         await self._ensure_connection()
         updates = {}

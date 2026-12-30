@@ -162,6 +162,12 @@ DEVICE_SERVICE_UUIDS = [
 ]
 
 
+class ControlRegister(IntEnum):
+    """Addresses that can be selected with CONTROL_REGISTER_ADDRESS, to use through CONTROL_REGISTER_DATA."""
+
+    TEMP_LOCK = 0x1A
+
+
 class LiquidState(IntEnum):
     """Constants for liquid state codes."""
 

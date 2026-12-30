@@ -22,4 +22,8 @@ async with mug.connection():
     print("Connected.\nFetching Info")
     await mug.update_all()
     print(mug.data.formatted)
+
+    # Stop the controls on a Travel Mug 2 from changing the target temperature
+    if mug.data.supports_temp_lock:
+        await mug.set_temp_lock(True)
 ```
