@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -57,7 +57,7 @@
     
       <link rel="stylesheet" href="../../termynal.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -6020,9 +6020,9 @@
     <span class="n">FIRMWARE</span> <span class="o">=</span> <span class="mi">12</span>
     <span class="c1"># [Unique ID]-[serial number] (Read)</span>
     <span class="n">MUG_ID</span> <span class="o">=</span> <span class="mi">13</span>
-    <span class="c1"># DSK - Unique ID used for auth in app (Read)</span>
+    <span class="c1"># DSK - Mug-side auth/session value read by the app (Read)</span>
     <span class="n">DSK</span> <span class="o">=</span> <span class="mi">14</span>
-    <span class="c1"># UDSK - Used for auth in app (Read/Write)</span>
+    <span class="c1"># UDSK - App-generated auth/session value derived from the BLE MAC (Read/Write)</span>
     <span class="n">UDSK</span> <span class="o">=</span> <span class="mi">15</span>
     <span class="c1"># int/temp lock - Address (Read/Write)</span>
     <span class="n">CONTROL_REGISTER_ADDRESS</span> <span class="o">=</span> <span class="mi">16</span>
