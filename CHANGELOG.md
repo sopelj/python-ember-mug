@@ -6,6 +6,9 @@
 * Added support for 3rd generation mugs (Thanks [kfiducia](https://github.com/kfiducia))
 * Added `Info.plist` file to hopefully allow for macOS support [#62](https://github.com/sopelj/python-ember-mug/issues/62)
 
+## Fixed
+* Keep successful reads when only some queued attributes fail to update
+
 ## [1.5.2] - 2026-11-22
 
 ## Fixed
