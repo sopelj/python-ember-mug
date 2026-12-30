@@ -22,8 +22,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_COMPACT_MAC_REGEX = re.compile(r"^[0-9A-Fa-f]{12}$")
-_SEPARATED_MAC_REGEX = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$")
+MAC_REGEX = re.compile(r"^(?:[0-9a-f]{12}|[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5})$", re.IGNORECASE)
 
 
 def decode_byte_string(data: bytes | bytearray) -> str:
@@ -50,13 +49,10 @@ def mac_to_bytes(mac: str | bytes) -> bytes:
             raise ValueError(msg)
         return mac
 
-    compact_mac = mac.replace(":", "").replace("-", "")
-    if not _COMPACT_MAC_REGEX.fullmatch(compact_mac) or (
-        not _SEPARATED_MAC_REGEX.fullmatch(mac) and not _COMPACT_MAC_REGEX.fullmatch(mac)
-    ):
+    if not (match := MAC_REGEX.fullmatch(mac)):
         msg = f"Expected a six-byte BLE MAC address, got {mac!r}"
         raise ValueError(msg)
-    return bytes.fromhex(compact_mac)
+    return bytes.fromhex(re.sub(r"[:-]", "", match.group(0)))
 
 
 def generate_udsk(mac: str | bytes) -> bytes:

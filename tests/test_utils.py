@@ -66,12 +66,18 @@ def test_encode_byte_string() -> None:
     assert encode_byte_string("abcd12345") == b"YWJjZDEyMzQ1"
 
 
-def test_mac_to_bytes() -> None:
+@pytest.mark.parametrize(
+    "mac",
+    [
+        "F5:FC:43:37:8D:A6",
+        "F5-FC-43-37-8D-A6",
+        "f5fc43378da6",
+        b"\xf5\xfcC7\x8d\xa6",
+    ],
+)
+def test_mac_to_bytes(mac: str | bytes) -> None:
     expected = bytes.fromhex("f5fc43378da6")
-    assert mac_to_bytes("F5:FC:43:37:8D:A6") == expected
-    assert mac_to_bytes("F5-FC-43-37-8D-A6") == expected
-    assert mac_to_bytes("f5fc43378da6") == expected
-    assert mac_to_bytes(expected) == expected
+    assert mac_to_bytes(mac) == expected
 
 
 @pytest.mark.parametrize(
