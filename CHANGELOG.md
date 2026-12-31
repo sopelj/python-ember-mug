@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+## Fixed
+* Reconnect after a timeout preparing the session, instead of staying connected but read-only
+
 ## [1.6.0] - 2026-12-30
 
 ## Added

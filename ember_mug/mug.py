@@ -56,6 +56,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DISCONNECT_DELAY = 120
+# Seconds to wait for a disconnect after failing to prepare the session
+CLEANUP_TIMEOUT = 5
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -181,7 +183,21 @@ class EmberMug:
                 logger.debug("%s: Failed to connect to the mug: %s", self.device, error)
                 raise error
             self._client = client
-            await self._prepare_session()
+            try:
+                await self._prepare_session()
+            except (TimeoutError, asyncio.CancelledError) as error:
+                # Drop the link, or the mug would stay connected but read-only and without push events
+                logger.debug("%s: Interrupted while preparing the session: %r", self.device, error)
+                try:
+                    async with asyncio.timeout(CLEANUP_TIMEOUT):
+                        await client.disconnect()
+                except Exception as disconnect_error:  # Never hide the original error
+                    logger.debug("%s: Failed to disconnect: %r", self.device, disconnect_error)
+                finally:
+                    # Keep the closed client for tasks still using it, but never reuse one that is still open
+                    if client.is_connected:
+                        self._client = None  # type: ignore[assignment]
+                raise
             await self.subscribe()
 
     async def _prepare_session(self) -> bool:  # noqa: PLR0911
@@ -256,6 +272,9 @@ class EmberMug:
         """Help read characteristic from Mug."""
         self._check_operation_lock()
         async with self._operation_lock:
+            if self._client is None:
+                msg = "Not connected"
+                raise BleakError(msg)
             data = await self._client.read_gatt_char(characteristic.uuid)
             logger.debug("Read attribute '%s' with value '%s'", characteristic, data)
             return data
@@ -279,7 +298,9 @@ class EmberMug:
         if self._client and self._client.is_connected:
             async with self._connect_lock:
                 await self.unsubscribe()
-                await self._client.disconnect()
+                # May have been dropped while waiting for the lock
+                if self._client is not None:
+                    await self._client.disconnect()
         self._client = None  # type: ignore[assignment]
         self._expected_disconnect = False
         self._session_prepared = False
