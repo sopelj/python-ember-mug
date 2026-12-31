@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock, patch
@@ -182,6 +183,72 @@ async def test_prepare_session_udsk_mismatch(ember_mug: MockMug) -> None:
 
     assert await ember_mug._prepare_session() is False
     assert ember_mug.can_write is False
+
+
+@pytest.mark.parametrize("disconnect", ["works", "fails", "hangs"])
+@pytest.mark.parametrize("error", [TimeoutError, asyncio.CancelledError])
+@pytest.mark.parametrize("fail_on", ["read_dsk", "pair", "write_udsk", "read_udsk"])
+@patch("ember_mug.mug.CLEANUP_TIMEOUT", 0.01)
+@patch("ember_mug.mug.establish_connection")
+async def test_session_timeout_reconnects(
+    mock_establish_connection: Mock,
+    ember_mug: MockMug,
+    fail_on: str,
+    error: type[BaseException],
+    disconnect: str,
+) -> None:
+    """An interrupted session must not leave the mug connected but read-only."""
+    client = AsyncMock(is_connected=True)
+
+    async def mock_disconnect() -> None:
+        if disconnect == "fails":
+            raise AssertionError
+        if disconnect == "hangs":
+            await asyncio.Event().wait()
+        client.is_connected = False
+
+    client.disconnect.side_effect = mock_disconnect
+    if fail_on == "read_dsk":
+        client.read_gatt_char.side_effect = error
+    elif fail_on == "pair":
+        client.read_gatt_char.side_effect = BleakError("auth")
+        client.pair.side_effect = error
+    elif fail_on == "write_udsk":
+        client.read_gatt_char.side_effect = [b"dsk"]
+        client.write_gatt_char.side_effect = error
+    else:
+        client.read_gatt_char.side_effect = [b"dsk", error]
+    ember_mug._client = None  # type: ignore[assignment]
+    mock_establish_connection.return_value = client
+
+    with pytest.raises(error):
+        await ember_mug._ensure_connection()
+    client.disconnect.assert_called_once()
+    # A closed client is kept, so a read in another task gets a BleakError rather than an AttributeError
+    assert ember_mug._client is (client if disconnect == "works" else None)
+    assert ember_mug.can_write is False
+
+    # The next use gets a new connection, with a session and push events
+    new_client = AsyncMock(is_connected=True)
+    new_client.read_gatt_char.side_effect = [b"dsk", EXPECTED_TEST_UDSK]
+    mock_establish_connection.return_value = new_client
+    await ember_mug._ensure_connection()
+    assert ember_mug._client is new_client
+    assert ember_mug.can_write is True
+    new_client.start_notify.assert_awaited_once()
+
+
+async def test_client_dropped_during_other_operations(ember_mug: MockMug) -> None:
+    """Tasks that were waiting when the client was dropped must not crash."""
+    ember_mug._client = AsyncMock(is_connected=True)
+    async with ember_mug._connect_lock, ember_mug._operation_lock:
+        disconnect = asyncio.create_task(ember_mug.disconnect())
+        read = asyncio.create_task(ember_mug.get_liquid_level())
+        await asyncio.sleep(0)
+        ember_mug._client = None  # type: ignore[assignment]
+    await disconnect
+    with pytest.raises(BleakError, match="Not connected"):
+        await read
 
 
 async def test_disconnect(ember_mug: MockMug) -> None:
