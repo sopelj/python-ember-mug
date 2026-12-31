@@ -97,7 +97,14 @@ ember-mug get name target-temp  # Prints name and target temp of mug
 ember-mug set --name "My mug" --target-temp 56.8  # Sets the name and target temp to specified values
 ```
 
-Basic options:
+#### CLI macOS app
+
+The standard CLI mode does not work on macOS as it requires and actual app bundle in order to prompt the user to give permission to access bluetooth.
+In an attempt to work with these restrictions, an `Ember Mug.app` artifact is created on every release and available for download seperatly.
+
+It is not signed, so macOS may require you to allow it in Privacy & Security before it can run.
+
+#### Basic options:
 
 | Command     | Use                                                                               |
 |-------------|-----------------------------------------------------------------------------------|

@@ -15,10 +15,96 @@ name: Release
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
-  # This workflow contains a single job called "release"
+  macos-app:
+    name: Build macOS app
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip hatch hatchling pyinstaller
+
+      - name: Set version from tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TARGET_VERSION="${GITHUB_REF#refs/tags/v}"
+            CURRENT_VERSION="$(hatch version)"
+            if [[ "${TARGET_VERSION}" != "${CURRENT_VERSION}" ]]; then
+              hatch version "${TARGET_VERSION}"
+            fi
+          fi
+
+      - name: Install project
+        run: python -m pip install .
+
+      - name: Build macOS app
+        run: python -m PyInstaller --noconfirm --clean macos/ember-mug.spec
+
+      - name: Validate app bundle
+        run: |
+          APP="dist/Ember Mug.app"
+          EXECUTABLE="${APP}/Contents/MacOS/ember-mug"
+          "${EXECUTABLE}" --help >/dev/null
+          "${EXECUTABLE}" --version
+          python - "${APP}/Contents/Info.plist" <<'PY'
+          import plistlib
+          import sys
+
+          from ember_mug import __version__
+
+          with open(sys.argv[1], "rb") as plist_file:
+              info = plistlib.load(plist_file)
+          assert info["NSBluetoothAlwaysUsageDescription"] == (
+              "This app uses Bluetooth Low Energy to discover and connect to nearby devices."
+          )
+          assert info["CFBundleIdentifier"] == "ca.sopelj.embermug"
+          assert info["CFBundleShortVersionString"] == __version__
+          assert info["CFBundleVersion"] == __version__
+          PY
+
+      - name: Archive and validate app bundle
+        run: |
+          MACOS_ARCH="$(uname -m)"
+          ZIP_PATH="dist/ember-mug-macos-${MACOS_ARCH}.zip"
+          ditto -c -k --sequesterRsrc --keepParent "dist/Ember Mug.app" "${ZIP_PATH}"
+          mkdir -p dist/macos-zip-check
+          ditto -x -k "${ZIP_PATH}" dist/macos-zip-check
+          EXTRACTED_APP="dist/macos-zip-check/Ember Mug.app"
+          "${EXTRACTED_APP}/Contents/MacOS/ember-mug" --help >/dev/null
+          "${EXTRACTED_APP}/Contents/MacOS/ember-mug" --version
+          python - "${EXTRACTED_APP}/Contents/Info.plist" <<'PY'
+          import plistlib
+          import sys
+
+          from ember_mug import __version__
+
+          with open(sys.argv[1], "rb") as plist_file:
+              info = plistlib.load(plist_file)
+          assert info["NSBluetoothAlwaysUsageDescription"] == (
+              "This app uses Bluetooth Low Energy to discover and connect to nearby devices."
+          )
+          assert info["CFBundleIdentifier"] == "ca.sopelj.embermug"
+          assert info["CFBundleShortVersionString"] == __version__
+          assert info["CFBundleVersion"] == __version__
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: dist/ember-mug-macos-*.zip
+          if-no-files-found: error
+
+  # This workflow contains the job called "release"
   release:
     name: Create Release
     runs-on: ubuntu-latest
+    needs: macos-app
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
@@ -38,10 +124,12 @@ jobs:
 
       - name: Set version from tag
         run: |
-          TARGET_VERSION="${GITHUB_REF#refs/tags/v}";
-          CURRENT_VERSION=$(hatch version);
-          if [ "${TARGET_VERSION}" != "${CURRENT_VERSION}" ]; then
-            hatch version "${TARGET_VERSION}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TARGET_VERSION="${GITHUB_REF#refs/tags/v}"
+            CURRENT_VERSION="$(hatch version)"
+            if [[ "${TARGET_VERSION}" != "${CURRENT_VERSION}" ]]; then
+              hatch version "${TARGET_VERSION}"
+            fi
           fi
 
       - name: build documentation
@@ -58,6 +146,11 @@ jobs:
         run: |
           hatch build
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-app
+          path: release-assets/macos
+
       - name: show temporary files
         run: >-
           ls -l
@@ -69,7 +162,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           body: ${{ steps.changelog_reader.outputs.changes }}
-          files: dist/*.whl
+          files: |
+            dist/*.whl
+            release-assets/macos/*.zip
           draft: false
           prerelease: false
 

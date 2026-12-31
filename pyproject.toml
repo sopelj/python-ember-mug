@@ -33,6 +33,7 @@ docs = [
     "termynal",
 ]
 dev = ["ipython"]
+macos-build = ["pyinstaller"]
 
 [project.urls]
 "Changelog" = "https://sopelj.github.io/python-ember-mug/changelog/"
@@ -57,12 +58,12 @@ exclude = ["/docs", "/tests"]
 
 [tool.hatch.build.targets.sdist]
 packages = ["ember_mug"]
-include = ["ember_mug/py.typed", "ember_mug/Info.plist"]
+include = ["ember_mug/py.typed"]
 exclude = [".gitignore"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["ember_mug"]
-include = ["ember_mug/py.typed", "ember_mug/Info.plist"]
+include = ["ember_mug/py.typed"]
 exclude = [".gitignore"]
 
 [tool.hatch.envs.default]
