@@ -137,7 +137,8 @@ class EmberMug:
     @property
     def can_write(self) -> bool:
         """Check if the mug can support write operations."""
-        return self._session_prepared
+        # A mug that already has a UDSK accepts writes, even if setting ours failed
+        return self._session_prepared or bool(self.data.udsk)
 
     def _convert_to_device_unit(self, value: float) -> float:
         """Convert user value to the unit the device expects."""
@@ -181,22 +182,41 @@ class EmberMug:
                 logger.debug("%s: Failed to connect to the mug: %s", self.device, error)
                 raise error
             self._client = client
-            await self._prepare_session()
+            timed_out = False
+            try:
+                prepared = await self._prepare_session()
+            except TimeoutError as error:
+                # A timeout is a TimeoutError and not a BleakError, e.g. with ESPHome proxies
+                logger.debug("Timed out preparing session: %s", error)
+                prepared = False
+                timed_out = True
             await self.subscribe()
+            if not prepared:
+                answered = await self._refresh_udsk(client)
+                if timed_out and answered and not self.data.udsk and self._client is not None:
+                    # The mug answers again and has no UDSK yet, so try once more
+                    with contextlib.suppress(TimeoutError, EOFError):
+                        await self._prepare_session()
+            if self._client is None:
+                # disconnect() was called in the meantime
+                msg = "Disconnected while connecting"
+                raise BleakError(msg)
 
     async def _prepare_session(self) -> bool:  # noqa: PLR0911
         """Prepare the official Ember DSK/UDSK session when possible."""
+        # disconnect() can clear self._client in the meantime
+        client = self._client
         self._session_prepared = False
         paired = False
         try:
-            dsk = await self._client.read_gatt_char(MugCharacteristic.DSK.uuid)
+            dsk = await client.read_gatt_char(MugCharacteristic.DSK.uuid)
         except BleakError as error:
             logger.debug("Unable to read DSK before pairing: %s", error)
-            if not await self._pair_for_session():
+            if not await self._pair_for_session(client):
                 return False
             paired = True
             try:
-                dsk = await self._client.read_gatt_char(MugCharacteristic.DSK.uuid)
+                dsk = await client.read_gatt_char(MugCharacteristic.DSK.uuid)
             except BleakError as retry_error:
                 logger.debug("Unable to read DSK after pairing: %s", retry_error)
                 return False
@@ -210,15 +230,15 @@ class EmberMug:
             return False
 
         try:
-            await self._client.write_gatt_char(MugCharacteristic.UDSK.uuid, bytearray(udsk), response=True)
-            readback = await self._client.read_gatt_char(MugCharacteristic.UDSK.uuid)
+            await client.write_gatt_char(MugCharacteristic.UDSK.uuid, bytearray(udsk), response=True)
+            readback = await client.read_gatt_char(MugCharacteristic.UDSK.uuid)
         except BleakError as error:
             logger.debug("Unable to write or read UDSK: %s", error)
-            if paired or not await self._pair_for_session():
+            if paired or not await self._pair_for_session(client):
                 return False
             try:
-                await self._client.write_gatt_char(MugCharacteristic.UDSK.uuid, bytearray(udsk), response=True)
-                readback = await self._client.read_gatt_char(MugCharacteristic.UDSK.uuid)
+                await client.write_gatt_char(MugCharacteristic.UDSK.uuid, bytearray(udsk), response=True)
+                readback = await client.read_gatt_char(MugCharacteristic.UDSK.uuid)
             except BleakError as retry_error:
                 logger.debug("Unable to write or read UDSK after pairing: %s", retry_error)
                 return False
@@ -236,10 +256,19 @@ class EmberMug:
         self._session_prepared = True
         return True
 
-    async def _pair_for_session(self) -> bool:
+    async def _refresh_udsk(self, client: BleakClient) -> bool:
+        """Check if the mug already has a UDSK, for when it can't be set. Return False if it can't be read."""
+        # If it can't be read, the last known one is kept
+        with contextlib.suppress(TimeoutError, BleakError, EOFError):
+            udsk = await client.read_gatt_char(MugCharacteristic.UDSK.uuid)
+            self.data.udsk = decode_byte_string(udsk) if any(udsk) else None
+            return True
+        return False
+
+    async def _pair_for_session(self, client: BleakClient) -> bool:
         """Pair as part of session preparation."""
         try:
-            await self._client.pair()
+            await client.pair()
         except (BleakError, EOFError) as error:
             logger.debug("Pairing failed while preparing session: %s", error)
             return False
@@ -338,7 +367,7 @@ class EmberMug:
 
     async def make_writable(self) -> bool:
         """Try to make device writable if need be."""
-        if self.can_write:
+        if self._session_prepared:
             return True
         try:
             await self._ensure_connection()
@@ -439,12 +468,13 @@ class EmberMug:
             return decode_byte_string(data)
         except (BleakError, ValueError) as e:
             logger.debug("Unable to read UDSK: %s", e)
-        return None
+        # Keep the last known one
+        return self.data.udsk
 
     async def set_udsk(self, udsk: bytes | bytearray) -> None:
         """Attempt to write udsk."""
         await self._write(MugCharacteristic.UDSK, bytearray(udsk))
-        self.data.udsk = decode_byte_string(udsk)
+        self.data.udsk = decode_byte_string(udsk) if any(udsk) else None
 
     async def get_dsk(self) -> str:
         """Get mug dsk from gatt."""
