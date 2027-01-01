@@ -11,6 +11,8 @@
 * Keep successful reads when only some queued attributes fail to update
 * Don't block writing if setting the UDSK fails but the mug already has one
 * Handle timeouts when setting the UDSK instead of staying connected without subscribing
+* Disconnect if connecting is cancelled or fails instead of staying connected without subscribing
+* Always disconnect when `disconnect()` is called, even if unsubscribing fails
 
 ## [1.5.2] - 2026-11-22
 

@@ -56,6 +56,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DISCONNECT_DELAY = 120
+# Seconds to wait for a disconnect after being interrupted while connecting
+CLEANUP_TIMEOUT = 5
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -182,25 +184,44 @@ class EmberMug:
                 logger.debug("%s: Failed to connect to the mug: %s", self.device, error)
                 raise error
             self._client = client
-            timed_out = False
             try:
-                prepared = await self._prepare_session()
-            except TimeoutError as error:
-                # A timeout is a TimeoutError and not a BleakError, e.g. with ESPHome proxies
-                logger.debug("Timed out preparing session: %s", error)
-                prepared = False
-                timed_out = True
-            await self.subscribe()
-            if not prepared:
-                answered = await self._refresh_udsk(client)
-                if timed_out and answered and not self.data.udsk and self._client is not None:
-                    # The mug answers again and has no UDSK yet, so try once more
-                    with contextlib.suppress(TimeoutError, EOFError):
-                        await self._prepare_session()
-            if self._client is None:
-                # disconnect() was called in the meantime
-                msg = "Disconnected while connecting"
-                raise BleakError(msg)
+                await self._setup_connection(client)
+            except BaseException:
+                # Cancelled or failed, so it would stay connected without subscribing
+                await self._drop_connection(client)
+                raise
+
+    async def _setup_connection(self, client: BleakClient) -> None:
+        """Prepare the session and subscribe."""
+        timed_out = False
+        try:
+            prepared = await self._prepare_session()
+        except TimeoutError as error:
+            # A timeout is a TimeoutError and not a BleakError, e.g. with ESPHome proxies
+            logger.debug("Timed out preparing session: %s", error)
+            prepared = False
+            timed_out = True
+        await self.subscribe()
+        if not prepared:
+            answered = await self._refresh_udsk(client)
+            if timed_out and answered and not self.data.udsk and self._client is not None:
+                # The mug answers again and has no UDSK yet, so try once more
+                with contextlib.suppress(TimeoutError, EOFError):
+                    await self._prepare_session()
+        if self._client is None:
+            # disconnect() was called in the meantime
+            msg = "Disconnected while connecting"
+            raise BleakError(msg)
+
+    async def _drop_connection(self, client: BleakClient) -> None:
+        """Disconnect so the next use makes a new connection."""
+        self._session_prepared = False
+        try:
+            async with asyncio.timeout(CLEANUP_TIMEOUT):
+                await client.disconnect()
+        except Exception as error:
+            # Still kept, so disconnect() can try again
+            logger.debug("%s: Failed to disconnect: %r", self.device, error)
 
     async def _prepare_session(self) -> bool:  # noqa: PLR0911
         """Prepare the official Ember DSK/UDSK session when possible."""
@@ -285,6 +306,9 @@ class EmberMug:
         """Help read characteristic from Mug."""
         self._check_operation_lock()
         async with self._operation_lock:
+            if self._client is None:
+                msg = "Not connected"
+                raise BleakError(msg)
             data = await self._client.read_gatt_char(characteristic.uuid)
             logger.debug("Read attribute '%s' with value '%s'", characteristic, data)
             return data
@@ -307,8 +331,11 @@ class EmberMug:
         self._expected_disconnect = expected
         if self._client and self._client.is_connected:
             async with self._connect_lock:
-                await self.unsubscribe()
-                await self._client.disconnect()
+                # It can be dropped while waiting for the lock
+                client = self._client
+                if client is not None and client.is_connected:
+                    await self.unsubscribe()
+                    await client.disconnect()
         self._client = None  # type: ignore[assignment]
         self._expected_disconnect = False
         self._session_prepared = False
@@ -618,7 +645,8 @@ class EmberMug:
         logger.debug("Unsubscribe called")
         if not self._client:
             return
-        with contextlib.suppress(BleakError):
+        # Not only a BleakError, e.g. it's a KeyError on Windows if subscribing failed
+        with contextlib.suppress(Exception):
             await self._client.stop_notify(MugCharacteristic.PUSH_EVENT.uuid)
             if self.debug:
                 await self._client.stop_notify(MugCharacteristic.STATISTICS.uuid)

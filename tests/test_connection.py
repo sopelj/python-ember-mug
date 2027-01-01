@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock, call, patch
@@ -329,6 +330,168 @@ async def test_connect_disconnect_called_without_udsk(
     with pytest.raises(BleakError, match="Disconnected while connecting"):
         await ember_mug._ensure_connection()
     assert ember_mug.can_write is False
+
+
+@pytest.mark.parametrize("disconnect", ["works", "fails", "hangs"])
+@pytest.mark.parametrize("step", ["read-dsk", "pair", "write-udsk", "subscribe", "check-udsk"])
+@patch("ember_mug.mug.CLEANUP_TIMEOUT", 0.01)
+@patch("ember_mug.mug.establish_connection")
+async def test_connect_cancelled(
+    mock_establish_connection: Mock,
+    step: str,
+    disconnect: str,
+    ember_mug: MockMug,
+) -> None:
+    waiting = asyncio.Event()
+
+    async def hang(*_: object, **__: object) -> None:
+        waiting.set()
+        await asyncio.Event().wait()
+
+    async def read(uuid: object) -> bytes:
+        if step == "read-dsk" or (step == "check-udsk" and uuid == MugCharacteristic.UDSK.uuid):
+            await hang()
+        if step == "pair":
+            raise BleakError
+        return b"dsk"
+
+    async def mock_disconnect() -> None:
+        if disconnect == "fails":
+            raise BleakError
+        if disconnect == "hangs":
+            await asyncio.Event().wait()
+        mock_client.is_connected = False
+
+    mock_client = AsyncMock(is_connected=True)
+    mock_client.read_gatt_char.side_effect = read
+    mock_client.pair.side_effect = hang if step == "pair" else BleakError
+    mock_client.write_gatt_char.side_effect = hang if step == "write-udsk" else BleakError
+    mock_client.start_notify.side_effect = hang if step == "subscribe" else None
+    mock_client.disconnect.side_effect = mock_disconnect
+    mock_establish_connection.return_value = mock_client
+    ember_mug._client = None  # type: ignore[assignment]
+
+    task = asyncio.create_task(ember_mug._ensure_connection())
+    await waiting.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    mock_client.disconnect.assert_called_once()
+    assert ember_mug._session_prepared is False
+    # Kept even if it couldn't be closed, so disconnect() can try again
+    assert ember_mug._client is mock_client
+
+    # The next use makes a new connection once it's closed
+    mock_client.is_connected = False
+    new_client = AsyncMock(is_connected=True)
+    new_client.read_gatt_char.side_effect = [b"dsk", EXPECTED_TEST_UDSK]
+    mock_establish_connection.return_value = new_client
+    await ember_mug._ensure_connection()
+    assert ember_mug._client is new_client
+    assert ember_mug.can_write is True
+    new_client.start_notify.assert_called_once()
+
+
+@patch("ember_mug.mug.establish_connection")
+async def test_connect_cancelled_after_udsk_set(mock_establish_connection: Mock, ember_mug: MockMug) -> None:
+    mock_client = AsyncMock(is_connected=True)
+    mock_client.read_gatt_char.side_effect = [b"dsk", EXPECTED_TEST_UDSK]
+    mock_client.start_notify.side_effect = asyncio.CancelledError
+    mock_establish_connection.return_value = mock_client
+    ember_mug._client = None  # type: ignore[assignment]
+
+    with pytest.raises(asyncio.CancelledError):
+        await ember_mug._ensure_connection()
+    mock_client.disconnect.assert_called_once()
+    assert ember_mug._session_prepared is False
+
+
+@pytest.mark.parametrize("closed", [True, False], ids=["closed", "not-closed"])
+async def test_connection_dropped_while_waiting(closed: bool, ember_mug: MockMug) -> None:
+    mock_client = AsyncMock(is_connected=True)
+    mock_client.read_gatt_char.side_effect = BleakError("Not connected")
+    ember_mug._client = mock_client
+    async with ember_mug._connect_lock, ember_mug._operation_lock:
+        disconnect = asyncio.create_task(ember_mug.disconnect())
+        read = asyncio.create_task(ember_mug.get_liquid_level())
+        await asyncio.sleep(0)
+        if closed:
+            mock_client.is_connected = False
+        else:
+            ember_mug._client = None  # type: ignore[assignment]
+    await disconnect
+    with pytest.raises(BleakError, match="Not connected"):
+        await read
+    mock_client.stop_notify.assert_not_called()
+    mock_client.disconnect.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [asyncio.CancelledError, EOFError], ids=["cancelled", "failed"])
+@patch("ember_mug.mug.establish_connection")
+async def test_connect_cancelled_while_disconnecting(
+    mock_establish_connection: Mock,
+    error: type[BaseException],
+    ember_mug: MockMug,
+) -> None:
+    disconnecting = asyncio.Event()
+
+    async def hang() -> None:
+        disconnecting.set()
+        await asyncio.Event().wait()
+
+    mock_client = AsyncMock(is_connected=True)
+    mock_client.read_gatt_char.side_effect = error
+    mock_client.disconnect.side_effect = hang
+    mock_establish_connection.return_value = mock_client
+    ember_mug._client = None  # type: ignore[assignment]
+
+    task = asyncio.create_task(ember_mug._ensure_connection())
+    await disconnecting.wait()
+    task.cancel()
+    # Doesn't wait for the disconnect
+    done, _ = await asyncio.wait([task], timeout=1)
+    assert task in done
+    assert task.cancelled()
+    assert ember_mug._client is mock_client
+    assert ember_mug._connect_lock.locked() is False
+
+
+@patch("ember_mug.mug.establish_connection")
+async def test_connect_unexpected_error(mock_establish_connection: Mock, ember_mug: MockMug) -> None:
+    mock_client = AsyncMock(is_connected=True)
+    mock_client.read_gatt_char.side_effect = EOFError
+    mock_establish_connection.return_value = mock_client
+    ember_mug._client = None  # type: ignore[assignment]
+
+    with pytest.raises(EOFError):
+        await ember_mug._ensure_connection()
+    mock_client.disconnect.assert_called_once()
+
+
+@pytest.mark.parametrize("error", [BleakError, TimeoutError, KeyError])
+async def test_disconnect_unsubscribe_fails(error: type[Exception], ember_mug: MockMug) -> None:
+    mock_client = AsyncMock(is_connected=True)
+    mock_client.stop_notify.side_effect = error
+    ember_mug._client = mock_client
+
+    await ember_mug.disconnect()
+    mock_client.disconnect.assert_called_once()
+    assert ember_mug._client is None
+
+
+async def test_disconnect_called_while_disconnecting(ember_mug: MockMug) -> None:
+    async def stop_notify(*_: object) -> None:
+        # It doesn't wait for the other one when the link is down
+        mock_client.is_connected = False
+        await ember_mug.disconnect()
+
+    mock_client = AsyncMock(is_connected=True)
+    mock_client.stop_notify.side_effect = stop_notify
+    ember_mug._client = mock_client
+
+    await ember_mug.disconnect()
+    mock_client.disconnect.assert_called_once()
+    assert ember_mug._client is None
 
 
 async def test_prepare_session_success(ember_mug: MockMug) -> None:
